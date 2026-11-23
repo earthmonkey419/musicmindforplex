@@ -5,6 +5,10 @@ MusicMind for Plex - Flask Web UI
 
 import sys
 import os
+
+# Interpreter for child scripts: the one that launched this app
+# (the venv when PM2 runs us from it).
+PYTHON_BIN = sys.executable
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from flask import Flask, render_template, request, jsonify
@@ -559,7 +563,7 @@ def run_synapse_full():
     try:
         with open(log_path, 'a') as logfile:
             subprocess.Popen(
-                ['python3.12', '-u', os.path.join(BASE_DIR, 'synapse_analyze.py')],
+                [PYTHON_BIN, '-u', os.path.join(BASE_DIR, 'synapse_analyze.py')],
                 stdout=logfile,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,  # detach from this Flask process entirely
@@ -612,7 +616,7 @@ def run_script(script):
         running[script] = True
         try:
             proc = subprocess.Popen(
-                ['python3.12', '-u', scripts[script]],
+                [PYTHON_BIN, '-u', scripts[script]],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -655,7 +659,7 @@ def run_resync():
     def generate():
         running['resync'] = True
         try:
-            cmd = ['python3.12', '-u', os.path.join(BASE_DIR, 'resync_item.py'),
+            cmd = [PYTHON_BIN, '-u', os.path.join(BASE_DIR, 'resync_item.py'),
                    '--artist', artist, '--album', album]
             if apply_changes:
                 cmd.append('--run')
@@ -708,7 +712,7 @@ def run_test(test_id):
         running[run_key] = True
         try:
             proc = subprocess.Popen(
-                ['python3.12', '-u', script_path] + args,
+                [PYTHON_BIN, '-u', script_path] + args,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -953,7 +957,7 @@ def run_synapse_count():
         running['synapse_count'] = True
         try:
             proc = subprocess.Popen(
-                ['python3.12', '-u', os.path.join(BASE_DIR, 'synapse_analyze.py'), '--count'],
+                [PYTHON_BIN, '-u', os.path.join(BASE_DIR, 'synapse_analyze.py'), '--count'],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -986,7 +990,7 @@ def run_synapse_estimate():
         running['synapse_estimate'] = True
         try:
             proc = subprocess.Popen(
-                ['python3.12', '-u', os.path.join(BASE_DIR, 'synapse_analyze.py'), '--estimate'],
+                [PYTHON_BIN, '-u', os.path.join(BASE_DIR, 'synapse_analyze.py'), '--estimate'],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -1027,7 +1031,7 @@ def run_synapse_limited():
         running['synapse_limited'] = True
         try:
             proc = subprocess.Popen(
-                ['python3.12', '-u', os.path.join(BASE_DIR, 'synapse_analyze.py'), '--limit', str(n)],
+                [PYTHON_BIN, '-u', os.path.join(BASE_DIR, 'synapse_analyze.py'), '--limit', str(n)],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -1317,7 +1321,7 @@ def _run_fullsync_pipeline():
             log_line(label)
             sync_result = {}
             for line in tail_subprocess(
-                ['python3.12', '-u', script],
+                [PYTHON_BIN, '-u', script],
                 sync_result,
                 extra_popen_kwargs={'start_new_session': True},
             ):
@@ -1413,7 +1417,7 @@ def run_gaps():
         running['gaps'] = True
         try:
             proc = subprocess.Popen(
-                ['python3.12', '-u', os.path.join(BASE_DIR, 'lastfm_gaps.py')],
+                [PYTHON_BIN, '-u', os.path.join(BASE_DIR, 'lastfm_gaps.py')],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
