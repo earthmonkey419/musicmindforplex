@@ -23,3 +23,6 @@ models/
 # Timestamped backups made by make_plex_token.py (they contain tokens)
 *.bak-*
 *.bak*
+
+venv/
+requirements-venv-nas.txt
