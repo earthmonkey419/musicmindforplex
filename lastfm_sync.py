@@ -218,6 +218,20 @@ def rematch_unmatched_scrobbles(conn, force=False):
               f"next due in {hours_left:.1f}h (use --rematch to force it now).")
         return 0, 0, 0
 
+    # Release links to tracks that no longer exist (removed, or re-added
+    # under a new rating_key) so the pass below retries them. Skipped if
+    # tracks is empty, so a failed ingest cannot unlink everything.
+    if conn.execute("SELECT 1 FROM tracks LIMIT 1").fetchone():
+        released = conn.execute("""
+            UPDATE lastfm_scrobbles SET rating_key = NULL, matched = 0
+            WHERE matched = 1
+              AND (rating_key IS NULL
+                   OR rating_key NOT IN (SELECT rating_key FROM tracks))
+        """).rowcount
+        conn.commit()
+        if released:
+            print(f"  Released {released} scrobbles linked to missing tracks.")
+
     distinct_unmatched = conn.execute("""
         SELECT DISTINCT artist, title FROM lastfm_scrobbles WHERE matched = 0
     """).fetchall()
