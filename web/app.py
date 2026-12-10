@@ -1855,6 +1855,16 @@ def export_csv():
     )
     return response
 
+@app.route('/stats/mood-strip')
+def stats_mood_strip():
+    import sqlite3
+    from mood_strip import daily_temperatures
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    try:
+        return jsonify({'days': daily_temperatures(conn)})
+    finally:
+        conn.close()
+
 @app.route('/stats/data')
 def stats_data():
     import sqlite3

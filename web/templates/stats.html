@@ -86,6 +86,33 @@
         </div>
 
         <div class="stats-grid">
+            <div class="stat-card wide" id="mood-card" style="display:none">
+                <h3>🌡️ Mood Strip
+                    <select id="mood-length" style="float:right; font-size:0.75rem;">
+                        <option value="day">By day</option>
+                        <option value="week">By week</option>
+                        <option value="month">By month</option>
+                        <option value="year">By year</option>
+                    </select>
+                </h3>
+                <canvas id="mood-canvas" style="display:block; width:100%; height:64px; border-radius:8px;"></canvas>
+                <div id="mood-note" style="font-size:0.8rem; min-height:1.4em; margin:0.4rem 0;"></div>
+                <label style="display:flex; gap:0.6rem; align-items:center; font-size:0.8rem;">
+                    <span id="mood-from-label" style="width:7.5rem"></span>
+                    <input type="range" id="mood-from" style="flex:1; accent-color:#8b6914">
+                </label>
+                <label style="display:flex; gap:0.6rem; align-items:center; font-size:0.8rem;">
+                    <span id="mood-to-label" style="width:7.5rem"></span>
+                    <input type="range" id="mood-to" style="flex:1; accent-color:#8b6914">
+                </label>
+                <div style="margin-top:0.5rem; display:flex; gap:0.5rem; align-items:center; font-size:0.75rem;">
+                    <button type="button" id="mood-this-year">This year</button>
+                    <button type="button" id="mood-all">All time</button>
+                    <span style="margin-left:auto">Cool</span>
+                    <span style="width:90px; height:10px; border-radius:5px; background:linear-gradient(90deg,#2b5c8a,#4f93a8,#6f9e6a,#d9b23f,#d0742f,#a8321f)"></span>
+                    <span>Hot</span>
+                </div>
+            </div>
             <div class="stat-card wide">
                 <h3>🎵 Listening History by Year</h3>
                 <canvas id="chart-years"></canvas>
@@ -327,6 +354,147 @@
             localStorage.setItem('statsCountryLimit', e.target.value)
             loadStats()
         })
+    </script>
+    <script>
+    (async function () {
+        const COLORS = ['#2b5c8a', '#4f93a8', '#6f9e6a', '#d9b23f', '#d0742f', '#a8321f']
+        const MIN_PLAYS = 5
+        const RGB = COLORS.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)))
+        const el = id => document.getElementById(id)
+
+        const res = await fetch('/stats/mood-strip')
+        if (!res.ok) return
+        const days = (await res.json()).days.map(([iso, sum, n]) => {
+            const [y, m, d] = iso.split('-').map(Number)
+            return { date: new Date(y, m - 1, d), sum, n }
+        })
+        if (!days.length) return
+
+        const startOf = (d, length) => {
+            if (length === 'year') return new Date(d.getFullYear(), 0, 1)
+            if (length === 'month') return new Date(d.getFullYear(), d.getMonth(), 1)
+            const back = length === 'week' ? (d.getDay() + 6) % 7 : 0
+            return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back)
+        }
+        const next = (d, length) => new Date(
+            d.getFullYear() + (length === 'year' ? 1 : 0),
+            d.getMonth() + (length === 'month' ? 1 : 0),
+            d.getDate() + (length === 'day' ? 1 : length === 'week' ? 7 : 0))
+
+        // Bands and color steps come from the whole history, so moving
+        // the sliders never repaints a band.
+        const cache = {}
+        function bandsFor(length) {
+            if (cache[length]) return cache[length]
+            const totals = new Map()
+            days.forEach(({ date, sum, n }) => {
+                const key = startOf(date, length).getTime()
+                const t = totals.get(key) || [0, 0]
+                totals.set(key, [t[0] + sum, t[1] + n])
+            })
+            const bands = new Map()
+            totals.forEach(([sum, n], key) => {
+                if (n >= MIN_PLAYS) bands.set(key, { temp: sum / n, n })
+            })
+            const v = [...bands.values()].map(b => b.temp).sort((a, b) => a - b)
+            const edges = v.length
+                ? [v[0], ...[1, 2, 3, 4, 5].map(i => v[Math.floor(v.length * i / 6)]), v[v.length - 1]]
+                : []
+            return cache[length] = { bands, edges }
+        }
+
+        function color(temp, edges) {
+            let i = 0
+            while (i < 5 && temp >= edges[i + 1]) i++
+            const width = edges[i + 1] - edges[i]
+            const pos = Math.min(5, Math.max(0, i + (width ? (temp - edges[i]) / width : 0.5) - 0.5))
+            const lo = Math.floor(pos), hi = Math.min(5, lo + 1), part = pos - lo
+            return 'rgb(' + RGB[lo].map((x, c) => Math.round(x + (RGB[hi][c] - x) * part)).join(',') + ')'
+        }
+
+        const today = new Date()
+        const base = days[0].date.getFullYear()
+        const monthDate = i => new Date(base, i, 1)
+        const monthName = i => monthDate(i).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
+        const lastMonth = (today.getFullYear() - base) * 12 + 11
+        const thisJanuary = lastMonth - 11
+        const from = el('mood-from'), to = el('mood-to'), length = el('mood-length')
+        for (const s of [from, to]) { s.min = 0; s.max = lastMonth; s.step = 1 }
+        from.value = thisJanuary
+        to.value = lastMonth
+        let saved = null
+        try { saved = localStorage.getItem('statsMoodLength') } catch (e) {}
+        length.value = ['day', 'week', 'month', 'year'].includes(saved) ? saved : 'week'
+
+        let shown = []
+
+        function draw() {
+            el('mood-from-label').textContent = 'From ' + monthName(+from.value)
+            el('mood-to-label').textContent = 'To ' + monthName(+to.value)
+            const len = length.value
+            const { bands, edges } = bandsFor(len)
+            const end = monthDate(+to.value + 1)
+            shown = []
+            for (let d = startOf(monthDate(+from.value), len); d < end; d = next(d, len))
+                shown.push({ date: d, band: bands.get(d.getTime()) })
+
+            const canvas = el('mood-canvas')
+            const width = canvas.width = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1)))
+            canvas.height = 64
+            const ctx = canvas.getContext('2d')
+            ctx.clearRect(0, 0, width, 64)
+
+            const points = []
+            shown.forEach((s, i) => {
+                if (s.band && s.date <= today)
+                    points.push({ x: (i + 0.5) / shown.length * width, temp: s.band.temp })
+            })
+            el('mood-note').textContent = points.length
+                ? 'Hover or tap the strip' : 'Not enough listening in this range'
+            if (!points.length) return
+
+            // Blank outside the first and last real band; blend across
+            // any gaps in between.
+            const half = width / shown.length / 2
+            const first = Math.floor(points[0].x - half)
+            const last = Math.ceil(points[points.length - 1].x + half)
+            let p = 0
+            for (let x = first; x < last; x++) {
+                while (p < points.length - 2 && x > points[p + 1].x) p++
+                const a = points[p], b = points[p + 1] || a
+                const part = b.x > a.x ? Math.min(1, Math.max(0, (x - a.x) / (b.x - a.x))) : 0
+                ctx.fillStyle = color(a.temp + (b.temp - a.temp) * part, edges)
+                ctx.fillRect(x, 0, 1, 64)
+            }
+        }
+
+        function describe(event) {
+            const box = el('mood-canvas').getBoundingClientRect()
+            const s = shown[Math.floor((event.clientX - box.left) / box.width * shown.length)]
+            if (!s) return
+            const len = length.value
+            const when = len === 'year' ? String(s.date.getFullYear())
+                : len === 'month' ? s.date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+                : (len === 'week' ? 'Week of ' : '') + s.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+            el('mood-note').textContent = when + ': ' + (s.date > today ? 'not yet'
+                : s.band ? s.band.n + ' plays behind this color' : 'too few plays, color blended from neighbors')
+        }
+
+        from.addEventListener('input', () => { if (+from.value > +to.value) to.value = from.value; draw() })
+        to.addEventListener('input', () => { if (+to.value < +from.value) from.value = to.value; draw() })
+        length.addEventListener('change', () => {
+            try { localStorage.setItem('statsMoodLength', length.value) } catch (e) {}
+            draw()
+        })
+        el('mood-this-year').addEventListener('click', () => { from.value = thisJanuary; to.value = lastMonth; draw() })
+        el('mood-all').addEventListener('click', () => { from.value = 0; to.value = lastMonth; draw() })
+        el('mood-canvas').addEventListener('mousemove', describe)
+        el('mood-canvas').addEventListener('click', describe)
+        window.addEventListener('resize', draw)
+
+        el('mood-card').style.display = ''
+        draw()
+    })()
     </script>
 {% include "footer.html" %}
 </body>
