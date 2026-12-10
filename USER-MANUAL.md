@@ -202,7 +202,23 @@ Click any category header to expand or collapse it. Artists are sorted by scrobb
 
 *Navigate: 📊 The Collection*
 
-Your library and listening history at a glance — six charts:
+Your library and listening history at a glance.
+
+### Mood Strip
+
+A band of color showing how your listening has run over time, from blue (cooler) to red (hotter). *Requires Last.fm.*
+
+- It opens on the current year, colored by week.
+- The **From** and **To** sliders change the range, month by month. **This year** and **All time** are shortcuts.
+- The menu colors it by day, week, month, or year.
+- Hover or tap to see how many plays are behind a color.
+
+**How the color is worked out:** each play is scored from the mood and genre tags on its track. If you don't have that song but do have other tracks by the artist, the artist's average is used. Plays by artists not in your library are left out. Colors are relative to your own history, so red means hot *for you*.
+
+Periods with fewer than 5 scored plays take their color from the periods around them. To change how a tag is scored, edit `mood_scores.py` and restart the app.
+
+### Charts
+
 
 | Chart | What it shows |
 |---|---|
