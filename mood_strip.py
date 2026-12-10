@@ -7,7 +7,7 @@ library. Tag scores live in mood_scores.py.
 """
 import sqlite3
 from collections import defaultdict
-from datetime import date
+from datetime import datetime
 
 from mood_scores import GENRE_SCORES, MOOD_SCORES
 
@@ -16,8 +16,11 @@ def _mean(values):
     return sum(values) / len(values)
 
 
-def daily_temperatures(conn):
-    """Returns [[YYYY-MM-DD, sum of temperatures, scored plays], ...]."""
+def strip_data(conn):
+    """
+    days:  [[YYYY-MM-DD, sum of temperatures, scored plays], ...]
+    hours: [[YYYY-MM, hour 0-23, sum of temperatures, scored plays], ...]
+    """
     mood, genre = defaultdict(list), defaultdict(list)
     for key, tag in conn.execute("SELECT rating_key, tag FROM track_tags"):
         tag = (tag or "").strip().lower()
@@ -43,9 +46,10 @@ def daily_temperatures(conn):
         scrobbles = conn.execute(
             "SELECT timestamp, artist, rating_key FROM lastfm_scrobbles")
     except sqlite3.OperationalError:
-        return []  # Last.fm never synced
+        return {"days": [], "hours": []}  # Last.fm never synced
 
     days = defaultdict(lambda: [0.0, 0])
+    hours = defaultdict(lambda: [0.0, 0])
     for ts, artist, key in scrobbles:
         if key in known:
             temp = track_temp.get(key)
@@ -53,8 +57,14 @@ def daily_temperatures(conn):
             temp = artist_temp.get((artist or "").strip().lower())
         if temp is None:
             continue
-        total = days[date.fromtimestamp(ts)]
-        total[0] += temp
-        total[1] += 1
+        when = datetime.fromtimestamp(ts)
+        for total in (days[when.date()], hours[(when.strftime("%Y-%m"), when.hour)]):
+            total[0] += temp
+            total[1] += 1
 
-    return [[day.isoformat(), round(t, 3), n] for day, (t, n) in sorted(days.items())]
+    return {
+        "days": [[day.isoformat(), round(t, 3), n]
+                 for day, (t, n) in sorted(days.items())],
+        "hours": [[month, hour, round(t, 3), n]
+                  for (month, hour), (t, n) in sorted(hours.items())],
+    }

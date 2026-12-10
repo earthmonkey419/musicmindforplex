@@ -93,9 +93,13 @@
                         <option value="week">By week</option>
                         <option value="month">By month</option>
                         <option value="year">By year</option>
+                        <option value="hour">Time of day</option>
                     </select>
                 </h3>
                 <canvas id="mood-canvas" style="display:block; width:100%; height:64px; border-radius:8px;"></canvas>
+                <div id="mood-hours" style="display:none; justify-content:space-between; font-size:0.7rem;">
+                    <span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span>
+                </div>
                 <div id="mood-note" style="font-size:0.8rem; min-height:1.4em; margin:0.4rem 0;"></div>
                 <label style="display:flex; gap:0.6rem; align-items:center; font-size:0.8rem;">
                     <span id="mood-from-label" style="width:7.5rem"></span>
@@ -364,7 +368,8 @@
 
         const res = await fetch('/stats/mood-strip')
         if (!res.ok) return
-        const days = (await res.json()).days.map(([iso, sum, n]) => {
+        const data = await res.json()
+        const days = data.days.map(([iso, sum, n]) => {
             const [y, m, d] = iso.split('-').map(Number)
             return { date: new Date(y, m - 1, d), sum, n }
         })
@@ -381,6 +386,30 @@
             d.getMonth() + (length === 'month' ? 1 : 0),
             d.getDate() + (length === 'day' ? 1 : length === 'week' ? 7 : 0))
 
+        const edgesFor = bands => {
+            const v = bands.map(b => b.temp).sort((a, b) => a - b)
+            return v.length
+                ? [v[0], ...[1, 2, 3, 4, 5].map(i => v[Math.floor(v.length * i / 6)]), v[v.length - 1]]
+                : []
+        }
+
+        // Time of day: pool each clock hour over the months on the
+        // sliders, and color the 24 hours against each other.
+        function hoursBetween(first, last) {
+            const totals = Array.from({ length: 24 }, () => [0, 0])
+            data.hours.forEach(([month, hour, sum, n]) => {
+                const [y, m] = month.split('-').map(Number)
+                const i = (y - base) * 12 + m - 1
+                if (i >= first && i <= last) {
+                    totals[hour][0] += sum
+                    totals[hour][1] += n
+                }
+            })
+            const slots = totals.map(([sum, n], hour) =>
+                ({ hour, band: n >= MIN_PLAYS ? { temp: sum / n, n } : undefined }))
+            return { slots, edges: edgesFor(slots.filter(s => s.band).map(s => s.band)) }
+        }
+
         // Bands and color steps come from the whole history, so moving
         // the sliders never repaints a band.
         const cache = {}
@@ -396,11 +425,7 @@
             totals.forEach(([sum, n], key) => {
                 if (n >= MIN_PLAYS) bands.set(key, { temp: sum / n, n })
             })
-            const v = [...bands.values()].map(b => b.temp).sort((a, b) => a - b)
-            const edges = v.length
-                ? [v[0], ...[1, 2, 3, 4, 5].map(i => v[Math.floor(v.length * i / 6)]), v[v.length - 1]]
-                : []
-            return cache[length] = { bands, edges }
+            return cache[length] = { bands, edges: edgesFor([...bands.values()]) }
         }
 
         function color(temp, edges) {
@@ -424,7 +449,7 @@
         to.value = lastMonth
         let saved = null
         try { saved = localStorage.getItem('statsMoodLength') } catch (e) {}
-        length.value = ['day', 'week', 'month', 'year'].includes(saved) ? saved : 'week'
+        length.value = ['day', 'week', 'month', 'year', 'hour'].includes(saved) ? saved : 'week'
 
         let shown = []
 
@@ -432,11 +457,18 @@
             el('mood-from-label').textContent = 'From ' + monthName(+from.value)
             el('mood-to-label').textContent = 'To ' + monthName(+to.value)
             const len = length.value
-            const { bands, edges } = bandsFor(len)
-            const end = monthDate(+to.value + 1)
-            shown = []
-            for (let d = startOf(monthDate(+from.value), len); d < end; d = next(d, len))
-                shown.push({ date: d, band: bands.get(d.getTime()) })
+            el('mood-hours').style.display = len === 'hour' ? 'flex' : 'none'
+            let edges
+            if (len === 'hour') {
+                ({ slots: shown, edges } = hoursBetween(+from.value, +to.value))
+            } else {
+                const history = bandsFor(len)
+                edges = history.edges
+                const end = monthDate(+to.value + 1)
+                shown = []
+                for (let d = startOf(monthDate(+from.value), len); d < end; d = next(d, len))
+                    shown.push({ date: d, band: history.bands.get(d.getTime()) })
+            }
 
             const canvas = el('mood-canvas')
             const width = canvas.width = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1)))
@@ -446,7 +478,7 @@
 
             const points = []
             shown.forEach((s, i) => {
-                if (s.band && s.date <= today)
+                if (s.band && !(s.date > today))
                     points.push({ x: (i + 0.5) / shown.length * width, temp: s.band.temp })
             })
             el('mood-note').textContent = points.length
@@ -473,6 +505,12 @@
             const s = shown[Math.floor((event.clientX - box.left) / box.width * shown.length)]
             if (!s) return
             const len = length.value
+            if (len === 'hour') {
+                const clock = h => (h % 12 || 12) + (h % 24 < 12 ? ' AM' : ' PM')
+                el('mood-note').textContent = clock(s.hour) + ' to ' + clock(s.hour + 1) + ': '
+                    + (s.band ? s.band.n + ' plays behind this color' : 'too few plays, color blended from neighbors')
+                return
+            }
             const when = len === 'year' ? String(s.date.getFullYear())
                 : len === 'month' ? s.date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
                 : (len === 'week' ? 'Week of ' : '') + s.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
