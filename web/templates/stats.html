@@ -116,6 +116,24 @@
                     <span style="width:90px; height:10px; border-radius:5px; background:linear-gradient(90deg,#2b5c8a,#4f93a8,#6f9e6a,#d9b23f,#d0742f,#a8321f)"></span>
                     <span>Hot</span>
                 </div>
+                <details style="font-size:0.8rem; margin-top:0.6rem;">
+                    <summary style="cursor:pointer">What do the colors mean?</summary>
+                    <p>Each song gets a temperature from its mood tags, or from its genre tags if it has
+                    no scored mood. A band is the average of what you played.</p>
+                    <table style="border-collapse:collapse">
+                        <tr><th style="text-align:left">Color</th><th style="text-align:left">Sounds like</th></tr>
+                        <tr><td style="padding:0.1rem 0.8rem 0.1rem 0; white-space:nowrap"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#2b5c8a; margin-right:6px"></span>Blue</td><td>ambient, meditative</td></tr>
+                        <tr><td style="padding:0.1rem 0.8rem 0.1rem 0; white-space:nowrap"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#4f93a8; margin-right:6px"></span>Teal</td><td>melancholic, reflective, folk</td></tr>
+                        <tr><td style="padding:0.1rem 0.8rem 0.1rem 0; white-space:nowrap"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#6f9e6a; margin-right:6px"></span>Green</td><td>dreamy, romantic, jazz</td></tr>
+                        <tr><td style="padding:0.1rem 0.8rem 0.1rem 0; white-space:nowrap"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#d9b23f; margin-right:6px"></span>Yellow</td><td>groovy, soulful, pop</td></tr>
+                        <tr><td style="padding:0.1rem 0.8rem 0.1rem 0; white-space:nowrap"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#d0742f; margin-right:6px"></span>Orange</td><td>upbeat, danceable, rock</td></tr>
+                        <tr><td style="padding:0.1rem 0.8rem 0.1rem 0; white-space:nowrap"><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:#a8321f; margin-right:6px"></span>Red</td><td>energetic, aggressive, punk</td></tr>
+                    </table>
+                    <p>Colors compare you with yourself: red means hot <em>for you</em>, so a middling score
+                    can still show as orange or red. In Time of day, the hours are compared with each other.
+                    If you don't own a song, its artist's average is used, and artists not in your library
+                    are left out.</p>
+                </details>
             </div>
             <div class="stat-card wide">
                 <h3>🎵 Listening History by Year</h3>
@@ -453,6 +471,9 @@
 
         let shown = []
 
+        const score = band => band.temp.toFixed(1) + ' on a scale of 1 (cool) to 6 (hot), '
+            + band.n + ' plays'
+
         function draw() {
             el('mood-from-label').textContent = 'From ' + monthName(+from.value)
             el('mood-to-label').textContent = 'To ' + monthName(+to.value)
@@ -508,14 +529,14 @@
             if (len === 'hour') {
                 const clock = h => (h % 12 || 12) + (h % 24 < 12 ? ' AM' : ' PM')
                 el('mood-note').textContent = clock(s.hour) + ' to ' + clock(s.hour + 1) + ': '
-                    + (s.band ? s.band.n + ' plays behind this color' : 'too few plays, color blended from neighbors')
+                    + (s.band ? score(s.band) : 'too few plays, color blended from neighbors')
                 return
             }
             const when = len === 'year' ? String(s.date.getFullYear())
                 : len === 'month' ? s.date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
                 : (len === 'week' ? 'Week of ' : '') + s.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
             el('mood-note').textContent = when + ': ' + (s.date > today ? 'not yet'
-                : s.band ? s.band.n + ' plays behind this color' : 'too few plays, color blended from neighbors')
+                : s.band ? score(s.band) : 'too few plays, color blended from neighbors')
         }
 
         from.addEventListener('input', () => { if (+from.value > +to.value) to.value = from.value; draw() })

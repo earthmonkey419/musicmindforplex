@@ -212,7 +212,8 @@ A band of color showing how your listening has run over time, from blue (cooler)
 - The **From** and **To** sliders change the range, month by month. **This year** and **All time** are shortcuts.
 - The menu colors it by day, week, month, or year.
 - **Time of day** shows 24 hours, midnight to midnight, pooled over the range on the sliders. Its colors compare the hours with each other. Hours follow the server's clock.
-- Hover or tap to see how many plays are behind a color.
+- Hover or tap to see the score, from 1 (cool) to 6 (hot), and how many plays are behind it.
+- **What do the colors mean?** under the strip lists the kind of sound behind each color.
 
 **How the color is worked out:** each play is scored from the mood and genre tags on its track. If you don't have that song but do have other tracks by the artist, the artist's average is used. Plays by artists not in your library are left out. Colors are relative to your own history, so red means hot *for you*.
 
